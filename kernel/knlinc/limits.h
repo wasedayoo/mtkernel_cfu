@@ -33,9 +33,15 @@
 #define SHRT_MAX	(+32767)
 #define USHRT_MAX	(65535)
 
+#if defined(__riscv) && __riscv_xlen == 64
+#define LONG_MIN	(-9223372036854775807L - 1L)
+#define LONG_MAX	(+9223372036854775807L)
+#define ULONG_MAX	(18446744073709551615UL)
+#else
 #define LONG_MIN	(-2147483648L)
 #define LONG_MAX	(+2147483647L)
 #define ULONG_MAX	(4294967295L)
+#endif
 
 
 #if INT_BITWIDTH == 16
@@ -46,9 +52,9 @@
 
 #else /* 32bit */
 
-#define INT_MIN		LONG_MIN
-#define INT_MAX		LONG_MAX
-#define UINT_MAX	ULONG_MAX
+#define INT_MIN		(-2147483647 - 1)
+#define INT_MAX		(2147483647)
+#define UINT_MAX	(4294967295U)
 
 #endif /* INT_BITWIDTH == 16 */
 #endif /* _LIMITS_ */

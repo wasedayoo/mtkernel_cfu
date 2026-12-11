@@ -77,12 +77,29 @@ LOCAL void task_counter(INT stacd, void *exinf)
 // usermain function
 WEAK_FUNC EXPORT INT usermain(void)
 {
+    ER ercd;
     ID tskid_counter;
 
     cycid_counter = tk_cre_cyc(&ccyc_counter);  // Create in stopped state
     tskid_counter = tk_cre_tsk(&ctsk_counter);  // Create counter task
     (void)tk_sta_tsk(tskid_counter, 0);         // Start counter task
 
-    (void)tk_slp_tsk(TMO_FEVR);                 // Sleep forever
-    return 0;                                   // Unreachable
+    while ((ercd = tk_del_tsk(tskid_counter)) == E_OBJ) {
+        ercd = tk_dly_tsk(1U);
+        if (ercd != E_OK) {
+            tm_printf((const UB *)"FAIL: tk_dly_tsk = %d\n", ercd);
+            return ercd;
+        }
+    }
+    if (ercd != E_OK) {
+        tm_printf((const UB *)"FAIL: tk_del_tsk(%d) = %d\n",
+                  tskid_counter, ercd);
+        return ercd;
+    }
+    ercd = tk_del_cyc(cycid_counter);
+    if (ercd != E_OK) {
+        tm_printf((const UB *)"FAIL: tk_del_cyc = %d\n", ercd);
+        return ercd;
+    }
+    return 0;
 }

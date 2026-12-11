@@ -59,7 +59,7 @@ EXPORT ER knl_memorypool_initialize( void )
  */
 LOCAL void knl_appendFreeAreaBound( MPLCB *mplcb, QUEUE *aq )
 {
-	IMACB	*imacb = (IMACB*)&(mplcb->mplsz);
+	IMACB	*imacb = &mplcb->allocator;
 	QUEUE	*fq, *top, *end;
 	W	size;
 
@@ -99,7 +99,7 @@ LOCAL void knl_appendFreeAreaBound( MPLCB *mplcb, QUEUE *aq )
 		/* FreeQue Size order */
 		QueInsert(top, fq);
 		(top + 1)->next = NULL;
-		(top + 1)->prev = (QUEUE*)size;
+		(top + 1)->prev = (QUEUE*)(uintptr_t)size;
 	}
 }
 
@@ -111,7 +111,7 @@ LOCAL void knl_appendFreeAreaBound( MPLCB *mplcb, QUEUE *aq )
 LOCAL void *knl_get_blk( MPLCB *mplcb, W blksz )
 {
 	QUEUE	*q, *aq, *aq2;
-	IMACB*	imacb = (IMACB*)&(mplcb->mplsz);
+	IMACB*	imacb = &mplcb->allocator;
 
 	/* Search FreeQue */
 	q = knl_searchFreeArea(imacb, blksz);
@@ -149,7 +149,7 @@ LOCAL void *knl_get_blk( MPLCB *mplcb, W blksz )
 LOCAL ER knl_rel_blk( MPLCB *mplcb, void *blk )
 {
 	QUEUE	*aq;
-	IMACB*	imacb = (IMACB*)&(mplcb->mplsz);
+	IMACB*	imacb = &mplcb->allocator;
 
 	aq = (blk == mplcb->mempool) ? &(mplcb->areaque) : (QUEUE*)blk - 1;
 

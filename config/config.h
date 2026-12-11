@@ -81,7 +81,11 @@
 /* Stack size definition
  */
 #define CNF_EXC_STACK_SIZE	(2048)	/* Exception stack size */
+#if defined(__riscv_xlen) && __riscv_xlen == 64
+#define CNF_TMP_STACK_SIZE (512)
+#else
 #define	CNF_TMP_STACK_SIZE	(256)	/* Temporary stack size */
+#endif
 
 
 /*---------------------------------------------------------------------- */

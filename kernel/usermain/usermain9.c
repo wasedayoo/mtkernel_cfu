@@ -52,6 +52,7 @@ LOCAL void task_cyclic(INT stacd, void *exinf)
 // usermain function
 WEAK_FUNC EXPORT INT usermain(void)
 {
+    ER ercd;
     ID tskid_cyclic;
 
     cycid_test = tk_cre_cyc(&ccyc_test);       // Create in stopped state
@@ -59,6 +60,17 @@ WEAK_FUNC EXPORT INT usermain(void)
     tskid_cyclic = tk_cre_tsk(&ctsk_cyclic);   // Create cyclic test task
     (void)tk_sta_tsk(tskid_cyclic, 0);         // Start cyclic test task
 
-    (void)tk_slp_tsk(TMO_FEVR);                // Sleep forever
-    return 0;                                  // Unreachable
+    while ((ercd = tk_del_tsk(tskid_cyclic)) == E_OBJ) {
+        ercd = tk_dly_tsk(1U);
+        if (ercd != E_OK) {
+            tm_printf((const UB *)"FAIL: tk_dly_tsk = %d\n", ercd);
+            return ercd;
+        }
+    }
+    if (ercd != E_OK) {
+        tm_printf((const UB *)"FAIL: tk_del_tsk(%d) = %d\n",
+                  tskid_cyclic, ercd);
+        return ercd;
+    }
+    return 0;
 }

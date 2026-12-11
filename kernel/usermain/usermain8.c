@@ -56,6 +56,7 @@ LOCAL void task_alarm(INT stacd, void *exinf)
 // usermain function
 WEAK_FUNC EXPORT INT usermain(void)
 {
+    ER ercd;
     ID tskid_alarm;
 
     almid_test = tk_cre_alm(&calm_test);       // Create alarm
@@ -63,6 +64,17 @@ WEAK_FUNC EXPORT INT usermain(void)
     tskid_alarm = tk_cre_tsk(&ctsk_alarm);     // Create alarm test task
     (void)tk_sta_tsk(tskid_alarm, 0);          // Start alarm test task
 
-    (void)tk_slp_tsk(TMO_FEVR);                // Sleep forever
-    return 0;                                  // Unreachable
+    while ((ercd = tk_del_tsk(tskid_alarm)) == E_OBJ) {
+        ercd = tk_dly_tsk(1U);
+        if (ercd != E_OK) {
+            tm_printf((const UB *)"FAIL: tk_dly_tsk = %d\n", ercd);
+            return ercd;
+        }
+    }
+    if (ercd != E_OK) {
+        tm_printf((const UB *)"FAIL: tk_del_tsk(%d) = %d\n",
+                  tskid_alarm, ercd);
+        return ercd;
+    }
+    return 0;
 }

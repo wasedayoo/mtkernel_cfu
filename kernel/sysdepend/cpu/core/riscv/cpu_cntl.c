@@ -4,7 +4,7 @@
 #include "cpu_task.h"
 
 /* Temporal stack used when 'dispatch_to_schedtsk' is called */
-Noinit(EXPORT UB knl_tmp_stack[TMP_STACK_SIZE]);
+Noinit(EXPORT UB knl_tmp_stack[TMP_STACK_SIZE] __attribute__((aligned(16))));
 
 /* Task independent status */
 EXPORT	W	knl_taskindp = 0;
@@ -27,7 +27,7 @@ EXPORT void knl_set_reg( TCB *tcb, CONST T_REGS *regs, CONST T_EIT *eit, CONST T
 	}
 
 	if ( eit != NULL ) {
-		ssp->pc = (UW)eit->pc;
+		ssp->pc = (uintptr_t)eit->pc;
 		ssp->mstatus = eit->mstatus;
 	}
 

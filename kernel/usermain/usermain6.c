@@ -59,14 +59,39 @@ LOCAL void task_sender(INT stacd, void *exinf)
 // usermain function
 WEAK_FUNC EXPORT INT usermain(void)
 {
+    ER ercd;
     ID tskid;
+    ID tskid_sender;
 
     mbfid_text = tk_cre_mbf(&cmbf_text);      // Create message buffer
     tskid = tk_cre_tsk(&ctsk_receiver);        // Create receiver task
     (void)tk_sta_tsk(tskid, 0);                // Start receiver task
-    tskid = tk_cre_tsk(&ctsk_sender);          // Create sender task
-    (void)tk_sta_tsk(tskid, 0);                // Start sender task
+    tskid_sender = tk_cre_tsk(&ctsk_sender);   // Create sender task
+    (void)tk_sta_tsk(tskid_sender, 0);         // Start sender task
 
-    (void)tk_slp_tsk(TMO_FEVR);                // Sleep forever
-    return 0;                                  // Unreachable
+    while ((ercd = tk_del_tsk(tskid)) == E_OBJ) {
+        ercd = tk_dly_tsk(1U);
+        if (ercd != E_OK) {
+            tm_printf((const UB *)"FAIL: tk_dly_tsk = %d\n", ercd);
+            return ercd;
+        }
+    }
+    if (ercd != E_OK) {
+        tm_printf((const UB *)"FAIL: tk_del_tsk(%d) = %d\n",
+                  tskid, ercd);
+        return ercd;
+    }
+    while ((ercd = tk_del_tsk(tskid_sender)) == E_OBJ) {
+        ercd = tk_dly_tsk(1U);
+        if (ercd != E_OK) {
+            tm_printf((const UB *)"FAIL: tk_dly_tsk = %d\n", ercd);
+            return ercd;
+        }
+    }
+    if (ercd != E_OK) {
+        tm_printf((const UB *)"FAIL: tk_del_tsk(%d) = %d\n",
+                  tskid_sender, ercd);
+        return ercd;
+    }
+    return 0;
 }

@@ -20,12 +20,11 @@
 #define _MEMORY_H_
 
 #include "limits.h"
+#include <stdint.h>
 
 /*
  * Memory allocation management information
  *
- *  Order of members must not be changed because members are used
- *  with casting from MPLCB.
  */
 typedef struct {
 	W		memsz;
@@ -42,7 +41,7 @@ typedef struct {
 /*
  * Compensation for aligning "&areaque" position to 2 bytes border
  */
-#define AlignIMACB(imacb)	( (IMACB*)((UW)(imacb) & ~0x00000001UL) )
+#define AlignIMACB(imacb)	( (IMACB*)((uintptr_t)(imacb) & ~0x00000001UL) )
 
 /*
  * Minimum unit of subdivision
@@ -50,7 +49,7 @@ typedef struct {
  *	because memory is allocated by ROUNDSZ.
  *	AreaQue uses the lower 1 bit for flag.
  */
-#define ROUNDSZ		( sizeof(QUEUE) )	/* 8 bytes */
+#define ROUNDSZ		( sizeof(QUEUE) )	/* two pointers */
 #define ROUND(sz)	( ((UW)(sz) + (UW)(ROUNDSZ-1)) & ~(UW)(ROUNDSZ-1) )
 
 /* Minimum fragment size */
@@ -79,17 +78,17 @@ Inline W roundSize( W sz )
 #define AREA_USE	0x00000001UL	/* In-use */
 #define AREA_MASK	0x00000001UL
 
-#define setAreaFlag(q, f)   ( (q)->prev = (QUEUE*)((UW)(q)->prev |  (UW)(f)) )
-#define clrAreaFlag(q, f)   ( (q)->prev = (QUEUE*)((UW)(q)->prev & ~(UW)(f)) )
-#define chkAreaFlag(q, f)   ( ((UW)(q)->prev & (UW)(f)) != 0 )
+#define setAreaFlag(q, f)   ( (q)->prev = (QUEUE*)((uintptr_t)(q)->prev |  (UW)(f)) )
+#define clrAreaFlag(q, f)   ( (q)->prev = (QUEUE*)((uintptr_t)(q)->prev & ~(uintptr_t)(f)) )
+#define chkAreaFlag(q, f)   ( ((uintptr_t)(q)->prev & (UW)(f)) != 0 )
 
-#define Mask(x)		( (QUEUE*)((UW)(x) & ~AREA_MASK) )
-#define Assign(x, y)	( (x) = (QUEUE*)(((UW)(x) & AREA_MASK) | (UW)(y)) )
+#define Mask(x)		( (QUEUE*)((uintptr_t)(x) & ~AREA_MASK) )
+#define Assign(x, y)	( (x) = (QUEUE*)(((uintptr_t)(x) & AREA_MASK) | (uintptr_t)(y)) )
 /*
  * Area size
  */
 #define AreaSize(aq)	( (VB*)(aq)->next - (VB*)((aq) + 1) )
-#define FreeSize(fq)	( (W)((fq) + 1)->prev )
+#define FreeSize(fq)	( (W)(uintptr_t)((fq) + 1)->prev )
 
 
 IMPORT QUEUE* knl_searchFreeArea( IMACB *imacb, W blksz );

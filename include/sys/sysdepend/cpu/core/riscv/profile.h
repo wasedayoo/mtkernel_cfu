@@ -35,7 +35,7 @@
 #define TK_MEM_RNG3		0
 
 /* Device Support */
-#define TK_SUPPORT_MICROWAIT	TRUE		/* Support of micro wait */
+#define TK_SUPPORT_MICROWAIT	FALSE		/* Support of micro wait */
 
 /* Physical Timer Support */
 #if USE_PTMR

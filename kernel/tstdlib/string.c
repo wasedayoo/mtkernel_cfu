@@ -24,7 +24,7 @@
 void* knl_memset( void *s, int c, SZ n )
 {
 	register unsigned char *cp, cval;
-	register unsigned long *lp, lval;
+	register UW *lp, lval;
 
 	cp = (unsigned char *)s;
 	cval = (unsigned char)c;
@@ -41,11 +41,11 @@ void* knl_memset( void *s, int c, SZ n )
 		*cp++ = cval;
 	}
 
-	lp = (unsigned long *)cp;
-	lval = (unsigned long)cval |
-		(unsigned long)cval << 8 |
-		(unsigned long)cval << 16 |
-		(unsigned long)cval << 24;
+	lp = (UW *)cp;
+	lval = (UW)cval |
+		(UW)cval << 8 |
+		(UW)cval << 16 |
+		(UW)cval << 24;
 
 	while (n >= 4) {
 		*lp++ = lval;

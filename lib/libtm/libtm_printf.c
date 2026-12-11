@@ -45,9 +45,9 @@ typedef	void	(*OutFn)( UB *str, INT len, OutPar *par );
 /*
  *	Output integer value
  */
-LOCAL	UB	*outint( UB *ep, UW val, UB base )
+LOCAL	UB	*outint( UB *ep, unsigned long val, UB base )
 {
-LOCAL const UB  digits[32] = "0123456789abcdef0123456789ABCDEF";
+LOCAL const UB  digits[] = "0123456789abcdef0123456789ABCDEF";
 	UB	caps;
 
 	caps = (base & 0x40) >> 2;		/* 'a' or 'A' */
@@ -63,8 +63,8 @@ LOCAL const UB  digits[32] = "0123456789abcdef0123456789ABCDEF";
  */
 LOCAL	void	tm_vsprintf( OutFn ostr, OutPar *par, const UB *fmt, va_list ap )
 {
-#define	MAX_DIGITS	14
-	UW		v;
+#define	MAX_DIGITS	((sizeof(unsigned long) * 8 + 2) / 3)
+	unsigned long	v;
 	H		wid, prec, n;
 	UB		*fms, *cbs, *cbe, cbuf[MAX_DIGITS];
 	UB		c, base, flg, sign, qual;
@@ -149,9 +149,11 @@ LOCAL	void	tm_vsprintf( OutFn ostr, OutPar *par, const UB *fmt, va_list ap )
 		case 'x':
 		case 'o':
 			if (qual == 'l') {
-				v = va_arg(ap, UW);
+				v = (c == 'd' || c == 'i') ? (unsigned long)va_arg(ap, long)
+				                          : va_arg(ap, unsigned long);
 			} else {
-				v = va_arg(ap, UINT);
+				v = (c == 'd' || c == 'i') ? (unsigned long)va_arg(ap, INT)
+				                          : va_arg(ap, UINT);
 				if (qual == 'h') {
 					v = (c == 'i' || c == 'd') ?
 						(H)v :(UH)v;
@@ -160,8 +162,8 @@ LOCAL	void	tm_vsprintf( OutFn ostr, OutPar *par, const UB *fmt, va_list ap )
 			switch (c) {
 			case 'i':
 			case 'd':
-				if ((W)v < 0) {
-					v = - (W)v;
+				if ((long)v < 0) {
+					v = 0UL - v;
 					sign = '-';
 				} else if ((flg & F_PLUS) != 0) {
 					sign = '+';
@@ -190,7 +192,7 @@ LOCAL	void	tm_vsprintf( OutFn ostr, OutPar *par, const UB *fmt, va_list ap )
 						cbe : outint(cbe, v, base);
 			break;
 		case 'p':
-			v = (UW)va_arg(ap, void *);
+			v = (unsigned long)va_arg(ap, void *);
 			if (v != 0) {
 				base = 16 | 0x80;
 				wid -= 2;

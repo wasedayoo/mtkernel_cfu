@@ -43,6 +43,7 @@ LOCAL void task_status(INT stacd, void *exinf)
 // usermain function
 WEAK_FUNC EXPORT INT usermain(void)
 {
+    ER ercd;
     ID tskid_status;
 
     flgid_status = tk_cre_flg(&cflg_status);   // Create event flag
@@ -50,6 +51,17 @@ WEAK_FUNC EXPORT INT usermain(void)
     tskid_status = tk_cre_tsk(&ctsk_status);   // Create status task
     (void)tk_sta_tsk(tskid_status, 0);         // Start status task
 
-    (void)tk_slp_tsk(TMO_FEVR);                // Sleep forever
-    return 0;                                  // Unreachable
+    while ((ercd = tk_del_tsk(tskid_status)) == E_OBJ) {
+        ercd = tk_dly_tsk(1U);
+        if (ercd != E_OK) {
+            tm_printf((const UB *)"FAIL: tk_dly_tsk = %d\n", ercd);
+            return ercd;
+        }
+    }
+    if (ercd != E_OK) {
+        tm_printf((const UB *)"FAIL: tk_del_tsk(%d) = %d\n",
+                  tskid_status, ercd);
+        return ercd;
+    }
+    return 0;
 }

@@ -2,12 +2,16 @@
 #define __SYS_SYSDEF_DEPEND_CORE_H__
 
 /* Definition of minimum system stack size */
+#if __riscv_xlen == 64
+#define MIN_SYS_STACK_SIZE	512
+#else
 #define MIN_SYS_STACK_SIZE	256
+#endif
 #define DEFAULT_SYS_STKSZ	MIN_SYS_STACK_SIZE
 
 /* Internal Memory (Main RAM) */
 #define INTERNAL_RAM_START	0x10000000
-#define INTERNAL_RAM_SIZE	0x00010000	/* 64KB CFU-PG DMEM */
+#define INTERNAL_RAM_SIZE	0x00008000	/* 32 KiB CFU-PG DMEM */
 #define INTERNAL_RAM_END	(INTERNAL_RAM_START + INTERNAL_RAM_SIZE)
 
 /* Settable interval range (millisecond) */

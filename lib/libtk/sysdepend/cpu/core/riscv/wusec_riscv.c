@@ -3,6 +3,7 @@
 
 #include <tk/tkernel.h>
 
+#if TK_SUPPORT_MICROWAIT
 LOCAL unsigned long long rdtime(void)
 {
 	unsigned int lo, hi, hi2;
@@ -24,5 +25,6 @@ EXPORT void WaitNsec( UW nsec )
 {
 	WaitUsec((nsec + 999) / 1000);
 }
+#endif /* TK_SUPPORT_MICROWAIT */
 
 #endif /* CPU_CORE_RISCV */

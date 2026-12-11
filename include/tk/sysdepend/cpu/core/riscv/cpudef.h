@@ -5,12 +5,12 @@
 #define TA_FPU			0
 
 typedef struct t_regs {
-	UW r[31]; /* General purpose registers x1 - x31 */
+	unsigned long r[31]; /* General purpose registers x1 - x31 */
 } T_REGS;
 
 typedef struct t_eit {
 	void *pc;
-	UW mstatus;
+	unsigned long mstatus;
 } T_EIT;
 
 typedef struct t_cregs {

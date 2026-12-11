@@ -24,17 +24,21 @@
  *	'areaque' connects memory blocks in address ascending order
  *	'freeque' connects memory blocks in size increasing order
  *
- *  Order of members must not be changed because a part of members
- *  are used with casting to IMACB.
+ *  The common initial sequence gives the allocator and pool the same layout.
  */
 typedef struct memorypool_control_block {
 	QUEUE	wait_queue;	/* Memory pool wait queue */
 	ID	mplid;		/* Variable size memory pool ID */
 	void	*exinf;		/* Extended information */
 	ATR	mplatr;		/* Memory pool attribute */
-	W	mplsz;		/* Whole memory pool size */
-	QUEUE	areaque;	/* Queue connecting all blocks */
-	QUEUE	freeque;	/* Queue connecting free blocks */
+	union {
+		IMACB allocator;
+		struct {
+			W	mplsz;		/* Whole memory pool size */
+			QUEUE	areaque;	/* Queue connecting all blocks */
+			QUEUE	freeque;	/* Queue connecting free blocks */
+		};
+	};
 	QUEUE	areaque_end;	/* the last element of areaque */
 	void	*mempool;	/* Top address of memory pool */
 #if USE_OBJECT_NAME
