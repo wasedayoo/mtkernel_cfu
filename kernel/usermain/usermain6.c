@@ -29,16 +29,30 @@ LOCAL T_CTSK ctsk_sender = {
     .tskatr  = TA_HLNG | TA_RNG3,             // Task attributes
 };
 
+LOCAL UINT msg_ok;                            // Message verification result
+
 // Wait for and display one message
 LOCAL void task_receiver(INT stacd, void *exinf)
 {
+    const UB expected[] = "message from sender task";
     UB text[32];                              // Receive buffer
+    INT rcv_len;
+    UINT i;
 
     (void)stacd;
     (void)exinf;
     tm_putstring((const UB *)"receiver: waiting for message\n");
-    (void)tk_rcv_mbf(mbfid_text, text, TMO_FEVR); // Wait for one message
+    rcv_len = tk_rcv_mbf(mbfid_text, text, TMO_FEVR); // Wait for one message
     tm_printf((const UB *)"receiver: %s\n", text);
+    if (rcv_len == (INT)sizeof(expected)) {
+        msg_ok = 1U;
+        for (i = 0U; i < sizeof(expected); ++i) {
+            if (text[i] != expected[i]) {
+                msg_ok = 0U;
+                break;
+            }
+        }
+    }
     (void)tk_del_mbf(mbfid_text);             // Delete message buffer
     tk_ext_tsk();                              // Exit receiver task
 }
@@ -93,5 +107,10 @@ WEAK_FUNC EXPORT INT usermain(void)
                   tskid_sender, ercd);
         return ercd;
     }
+    if (msg_ok == 0U) {
+        tm_putstring((const UB *)"FAIL: message mismatch\n");
+        return E_SYS;
+    }
+    tm_putstring((const UB *)"PASS: message buffer received\n");
     return 0;
 }

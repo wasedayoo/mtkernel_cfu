@@ -33,15 +33,21 @@ LOCAL T_CTSK ctsk_sender = {
     .tskatr  = TA_HLNG | TA_RNG3,             // Task attributes
 };
 
+LOCAL UINT mbx_ok;                            // Mailbox verification result
+
 // Receive the address of the message object
 LOCAL void task_receiver(INT stacd, void *exinf)
 {
-    T_MSG *received_message;                  // Received message address
+    T_MSG *received_message = NULL;           // Received message address
 
     (void)stacd;
     (void)exinf;
     tm_putstring((const UB *)"receiver: waiting for mailbox\n");
-    (void)tk_rcv_mbx(mbxid_data, &received_message, TMO_FEVR); // Wait for pointer
+    if (tk_rcv_mbx(mbxid_data, &received_message, TMO_FEVR) == E_OK && // Wait for pointer
+        received_message == &message.header &&
+        ((APP_MESSAGE *)received_message)->value == 5678) {
+        mbx_ok = 1U;
+    }
     tm_printf((const UB *)"receiver: value = %d\n",
               ((APP_MESSAGE *)received_message)->value);
     (void)tk_del_mbx(mbxid_data);             // Delete mailbox
@@ -99,5 +105,10 @@ WEAK_FUNC EXPORT INT usermain(void)
                   tskid_sender, ercd);
         return ercd;
     }
+    if (mbx_ok == 0U) {
+        tm_putstring((const UB *)"FAIL: mailbox message mismatch\n");
+        return E_SYS;
+    }
+    tm_putstring((const UB *)"PASS: mailbox message received\n");
     return 0;
 }

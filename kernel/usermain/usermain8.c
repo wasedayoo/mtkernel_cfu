@@ -29,16 +29,24 @@ LOCAL void alarm_handler(void *exinf)
     ++(*count);                                // Keep interrupt-side work short
 }
 
+LOCAL UINT alarm_ok;                          // Alarm verification result
+
 // Start one alarm, then start and cancel a second alarm
 LOCAL void task_alarm(INT stacd, void *exinf)
 {
+    UINT count_before;
+    UINT count_after_first;
+    UINT count_after_stop;
+
     (void)stacd;
     (void)exinf;
-    tm_printf((const UB *)"alarm count before first alarm = %u\n", alarm_count);
+    count_before = alarm_count;
+    tm_printf((const UB *)"alarm count before first alarm = %u\n", count_before);
     tm_putstring((const UB *)"alarm task: start first alarm\n");
     (void)tk_sta_alm(almid_test, 500U);         // Run handler after 500 ms
     (void)tk_dly_tsk(1000U);                    // Wait until handler has run
-    tm_printf((const UB *)"alarm count after first alarm = %u\n", alarm_count);
+    count_after_first = alarm_count;
+    tm_printf((const UB *)"alarm count after first alarm = %u\n", count_after_first);
 
     tm_putstring((const UB *)"alarm task: start second alarm\n");
     (void)tk_sta_alm(almid_test, 1000U);         // Schedule handler again
@@ -47,8 +55,12 @@ LOCAL void task_alarm(INT stacd, void *exinf)
     tm_putstring((const UB *)"alarm task: stop second alarm\n");
 
     (void)tk_dly_tsk(1000U);                    // Confirm canceled alarm does not run
-    tm_printf((const UB *)"alarm count after stop = %u\n", alarm_count);
+    count_after_stop = alarm_count;
+    tm_printf((const UB *)"alarm count after stop = %u\n", count_after_stop);
 
+    if (count_before == 0U && count_after_first == 1U && count_after_stop == 1U) {
+        alarm_ok = 1U;
+    }
     (void)tk_del_alm(almid_test);             // Delete alarm
     tk_ext_tsk();                              // Exit alarm test task
 }
@@ -76,5 +88,10 @@ WEAK_FUNC EXPORT INT usermain(void)
                   tskid_alarm, ercd);
         return ercd;
     }
+    if (alarm_ok == 0U) {
+        tm_printf((const UB *)"FAIL: alarm count = %u\n", alarm_count);
+        return E_SYS;
+    }
+    tm_putstring((const UB *)"PASS: alarm start/stop\n");
     return 0;
 }

@@ -28,6 +28,8 @@ LOCAL T_CTSK ctsk_set = {
     .tskatr  = TA_HLNG | TA_RNG3,             // Task attributes
 };
 
+LOCAL UINT event_received;                    // Event flag received flag
+
 // Wait for bit 0 to be set
 LOCAL void task_wait(INT stacd, void *exinf)
 {
@@ -36,8 +38,11 @@ LOCAL void task_wait(INT stacd, void *exinf)
     (void)stacd;
     (void)exinf;
     tm_putstring((const UB *)"task_wait: waiting for event\n");
-    (void)tk_wai_flg(flgid_event, 0x01U,
-                     TWF_ORW | TWF_BITCLR, &pattern, TMO_FEVR);
+    if (tk_wai_flg(flgid_event, 0x01U,
+                   TWF_ORW | TWF_BITCLR, &pattern, TMO_FEVR) == E_OK &&
+        (pattern & 0x01U) != 0U) {
+        event_received = 1U;
+    }
     tm_putstring((const UB *)"task_wait: event received\n");
     (void)tk_del_flg(flgid_event);             // Event flag is no longer needed
     tk_ext_tsk();                              // Exit waiting task
@@ -94,5 +99,10 @@ WEAK_FUNC EXPORT INT usermain(void)
                   tskid_set, ercd);
         return ercd;
     }
+    if (event_received == 0U) {
+        tm_putstring((const UB *)"FAIL: event flag not received\n");
+        return E_SYS;
+    }
+    tm_putstring((const UB *)"PASS: event flag received\n");
     return 0;
 }

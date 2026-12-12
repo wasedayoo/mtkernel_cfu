@@ -29,13 +29,17 @@ LOCAL T_CTSK ctsk_sender = {
     .tskatr  = TA_HLNG | TA_RNG3,             // Task attributes
 };
 
+LOCAL UINT sem_received;                      // Semaphore received flag
+
 // Wait until one semaphore count is supplied
 LOCAL void task_receiver(INT stacd, void *exinf)
 {
     (void)stacd;
     (void)exinf;
     tm_putstring((const UB *)"receiver: waiting\n");
-    (void)tk_wai_sem(semid_ready, 1, TMO_FEVR); // Wait for one count
+    if (tk_wai_sem(semid_ready, 1, TMO_FEVR) == E_OK) { // Wait for one count
+        sem_received = 1U;
+    }
     tm_putstring((const UB *)"receiver: notification received\n");
     (void)tk_del_sem(semid_ready);             // Delete semaphore
     tk_ext_tsk();                              // Exit receiver task
@@ -89,5 +93,10 @@ WEAK_FUNC EXPORT INT usermain(void)
                   tskid_sender, ercd);
         return ercd;
     }
+    if (sem_received == 0U) {
+        tm_putstring((const UB *)"FAIL: semaphore not received\n");
+        return E_SYS;
+    }
+    tm_putstring((const UB *)"PASS: semaphore received\n");
     return 0;
 }

@@ -19,10 +19,12 @@ LOCAL T_CTSK ctsk_status = {
     .tskatr  = TA_HLNG | TA_RNG3,             // Task attributes
 };
 
+LOCAL UINT status_ok;                         // Event flag verification result
+
 // Set two bits, clear bit 0, and confirm that bit 1 remains set
 LOCAL void task_status(INT stacd, void *exinf)
 {
-    UINT pattern;
+    UINT pattern = 0U;
 
     (void)stacd;
     (void)exinf;
@@ -32,8 +34,11 @@ LOCAL void task_status(INT stacd, void *exinf)
 
     // tk_clr_flg keeps the bits that are 1 in the mask.
     (void)tk_clr_flg(flgid_status, ~0x01U);    // Clear only bit 0
-    (void)tk_wai_flg(flgid_status, 0x02U,
-                     TWF_ORW, &pattern, TMO_POL);
+    if (tk_wai_flg(flgid_status, 0x02U,
+                   TWF_ORW, &pattern, TMO_POL) == E_OK &&
+        pattern == 0x02U) {
+        status_ok = 1U;
+    }
     tm_printf((const UB *)"status: remaining pattern = 0x%x\n", pattern);
 
     (void)tk_del_flg(flgid_status);            // Delete event flag
@@ -63,5 +68,10 @@ WEAK_FUNC EXPORT INT usermain(void)
                   tskid_status, ercd);
         return ercd;
     }
+    if (status_ok == 0U) {
+        tm_putstring((const UB *)"FAIL: event flag pattern mismatch\n");
+        return E_SYS;
+    }
+    tm_putstring((const UB *)"PASS: event flag set/clear\n");
     return 0;
 }

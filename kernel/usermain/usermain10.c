@@ -1,90 +1,88 @@
-// Atomic counter example: count events from a task and a timer handler
+// Interrupt handler example: define, invoke, and undefine a handler
 
 #include <tk/tkernel.h>
 #include <tm/tmonitor.h>
 
-#define TIMER_EVENT_TARGET 5U
+#define TEST_INTNO 3U                         // Test interrupt number (not timer 7)
 
-// Shared counter data
-LOCAL volatile UW event_count;                // Updated atomically by both contexts
-LOCAL volatile UW timer_event_count;          // Number of timer-side updates
-LOCAL ID cycid_counter;                       // Cyclic handler ID
+IMPORT void knl_interrupt_handler(UW intno);  // Kernel interrupt dispatcher
 
-// Cyclic handler configuration
-LOCAL void counter_handler(void *exinf);       // Handler function
-LOCAL T_CCYC ccyc_counter = {
-    .exinf  = NULL,                            // Handler argument
-    .cycatr = TA_HLNG,                         // High-level language handler
-    .cychdr = (FP)counter_handler,             // Handler function
-    .cyctim = 10U,                             // 10 ms interval
-    .cycphs = 0U,                              // Initial phase
+// Interrupt handler configuration
+LOCAL volatile UINT int_count;                // Number of handler calls
+LOCAL volatile UINT last_intno;               // Last received interrupt number
+LOCAL void int_handler(UINT intno);           // Handler function
+LOCAL T_DINT dint_test = {
+    .intatr = TA_HLNG,                        // High-level language handler
+    .inthdr = (FP)int_handler,                // Handler function
 };
 
-// Counter task configuration
-LOCAL void task_counter(INT stacd, void *exinf); // Entry function
-LOCAL T_CTSK ctsk_counter = {
-    .itskpri = 10,                             // Initial priority
-    .stksz   = 1024,                           // Stack size
-    .task    = (FP)task_counter,               // Entry function
-    .tskatr  = TA_HLNG | TA_RNG3,              // Task attributes
+// Interrupt test task configuration
+LOCAL void task_int(INT stacd, void *exinf);  // Entry function
+LOCAL T_CTSK ctsk_int = {
+    .itskpri = 10,                            // Initial priority
+    .stksz   = 1024,                          // Stack size
+    .task    = (FP)task_int,                  // Entry function
+    .tskatr  = TA_HLNG | TA_RNG3,             // Task attributes
 };
 
-// Add one timer event to the shared counter
-LOCAL void counter_handler(void *exinf)
+// Interrupt handler
+LOCAL void int_handler(UINT intno)
 {
-    (void)exinf;
-
-    (void)__atomic_fetch_add(&event_count, 1U, __ATOMIC_RELAXED);
-    ++timer_event_count;
+    ++int_count;                              // Count handler invocation
+    last_intno = intno;                       // Record interrupt number
+    tk_ret_int();                             // Return from interrupt handler
 }
 
-// Add task events while timer events update the same counter
-LOCAL void task_counter(INT stacd, void *exinf)
+LOCAL UINT int_ok;                            // Interrupt verification result
+
+// Define a handler, trigger dispatch, then undefine and confirm it no longer runs
+LOCAL void task_int(INT stacd, void *exinf)
 {
-    UW task_event_count = 0U;
-    UW final_count;
-    UW expected_count;
+    ER def_ercd;
+    ER undef_ercd;
+    UINT count_before;
+    UINT count_after_invoke;
+    UINT count_after_undef;
 
     (void)stacd;
     (void)exinf;
 
-    tm_putstring((const UB *)"atomic counter test start\n");
-    (void)tk_sta_cyc(cycid_counter);            // Start timer-side updates
+    count_before = int_count;
+    tm_printf((const UB *)"int count before def = %u\n", count_before);
 
-    while (timer_event_count < TIMER_EVENT_TARGET) {
-        (void)__atomic_fetch_add(&event_count, 1U, __ATOMIC_RELAXED);
-        ++task_event_count;
+    def_ercd = tk_def_int(TEST_INTNO, &dint_test); // Register handler
+    tm_putstring((const UB *)"int task: handler defined\n");
+
+    knl_interrupt_handler(TEST_INTNO);
+    count_after_invoke = int_count;
+    tm_printf((const UB *)"int count after invoke = %u (intno = %u)\n",
+              count_after_invoke, last_intno);
+
+    undef_ercd = tk_def_int(TEST_INTNO, NULL); // Unregister handler
+    tm_putstring((const UB *)"int task: handler undefined\n");
+
+    knl_interrupt_handler(TEST_INTNO);        // Confirm unregistered handler does not run
+    count_after_undef = int_count;
+    tm_printf((const UB *)"int count after undef = %u\n", count_after_undef);
+
+    if (def_ercd == E_OK && undef_ercd == E_OK &&
+        count_before == 0U && count_after_invoke == 1U &&
+        last_intno == TEST_INTNO && count_after_undef == 1U) {
+        int_ok = 1U;
     }
-
-    (void)tk_stp_cyc(cycid_counter);            // Stop timer-side updates
-
-    final_count = __atomic_load_n(&event_count, __ATOMIC_RELAXED);
-    expected_count = task_event_count + timer_event_count;
-
-    tm_printf((const UB *)"task events  = %u\n", task_event_count);
-    tm_printf((const UB *)"timer events = %u\n", timer_event_count);
-    tm_printf((const UB *)"atomic total = %u\n", final_count);
-
-    if (final_count == expected_count) {
-        tm_putstring((const UB *)"PASS: no counter update was lost\n");
-    } else {
-        tm_printf((const UB *)"FAIL: expected total = %u\n", expected_count);
-    }
-
-    tk_ext_tsk();                               // Exit counter task
+    tk_ext_tsk();                             // Exit interrupt test task
 }
 
 // usermain function
 WEAK_FUNC EXPORT INT usermain(void)
 {
     ER ercd;
-    ID tskid_counter;
+    ID tskid_int;
 
-    cycid_counter = tk_cre_cyc(&ccyc_counter);  // Create in stopped state
-    tskid_counter = tk_cre_tsk(&ctsk_counter);  // Create counter task
-    (void)tk_sta_tsk(tskid_counter, 0);         // Start counter task
+    tskid_int = tk_cre_tsk(&ctsk_int);        // Create interrupt test task
+    (void)tk_sta_tsk(tskid_int, 0);           // Start interrupt test task
 
-    while ((ercd = tk_del_tsk(tskid_counter)) == E_OBJ) {
+    while ((ercd = tk_del_tsk(tskid_int)) == E_OBJ) {
         ercd = tk_dly_tsk(1U);
         if (ercd != E_OK) {
             tm_printf((const UB *)"FAIL: tk_dly_tsk = %d\n", ercd);
@@ -93,13 +91,13 @@ WEAK_FUNC EXPORT INT usermain(void)
     }
     if (ercd != E_OK) {
         tm_printf((const UB *)"FAIL: tk_del_tsk(%d) = %d\n",
-                  tskid_counter, ercd);
+                  tskid_int, ercd);
         return ercd;
     }
-    ercd = tk_del_cyc(cycid_counter);
-    if (ercd != E_OK) {
-        tm_printf((const UB *)"FAIL: tk_del_cyc = %d\n", ercd);
-        return ercd;
+    if (int_ok == 0U) {
+        tm_printf((const UB *)"FAIL: int count = %u\n", int_count);
+        return E_SYS;
     }
+    tm_putstring((const UB *)"PASS: tk_def_int define/undefine\n");
     return 0;
 }

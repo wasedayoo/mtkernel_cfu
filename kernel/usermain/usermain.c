@@ -1,60 +1,75 @@
-/* Simple micro T-Kernel task demonstration for the CFU-PG Arty A7. */
+/*
+ *----------------------------------------------------------------------
+ *    micro T-Kernel 3.00.00
+ *
+ *    Copyright (C) 2006-2019 by Ken Sakamura.
+ *    This software is distributed under the T-License 2.1.
+ *----------------------------------------------------------------------
+ *
+ *    Released by TRON Forum(http://www.tron.org) at 2019/12/11.
+ *
+ *----------------------------------------------------------------------
+ */
 
 #include <tk/tkernel.h>
+#include <tm/tmonitor.h>
 
-#define CFU_LED_TOGGLE     (*(volatile UW *)0x80000008U)
-#define TASK_STACK_SIZE    1024U
+/*
+ * Entry routine for the user application.
+ * At this point, Initialize and start the user application.
+ *
+ * Entry routine is called from the initial task for Kernel,
+ * so system call for stopping the task should not be issued
+ * from the contexts of entry routine.
+ * We recommend that:
+ * (1)'usermain()' only generates the user initial task.
+ * (2)initialize and start the user application by the user
+ * initial task.
+ */
 
-static void task1_main(INT stacd, void *exinf)
+void task1_main(INT stacd, void *exinf)
 {
-	for (;;) {
-		CFU_LED_TOGGLE = 0x01U;
-		(void)tk_dly_tsk(1000U);
+	int count = 0;
+	while(count < 5) {
+		tm_printf((UB*)"[Task 1] Hello! Count = %d\n", count++);
+		tk_dly_tsk(100); // Sleep for 100 ms
 	}
+	tm_printf((UB*)"[Task 1] Finished.\n");
+	tk_ext_tsk();
 }
 
-static void task2_main(INT stacd, void *exinf)
+void task2_main(INT stacd, void *exinf)
 {
-	for (;;) {
-		CFU_LED_TOGGLE = 0x02U;
-		(void)tk_dly_tsk(2000U);
+	int count = 0;
+	while(count < 3) {
+		tm_printf((UB*)"[Task 2] Hello! Count = %d\n", count++);
+		tk_dly_tsk(150); // Sleep for 150 ms
 	}
-}
-
-static void task3_main(INT stacd, void *exinf)
-{
-	for (;;) {
-		CFU_LED_TOGGLE = 0x04U;
-		(void)tk_dly_tsk(3000U);
-	}
+	tm_printf((UB*)"[Task 2] Finished.\n");
+	tk_ext_tsk();
 }
 
 WEAK_FUNC EXPORT INT usermain(void)
 {
 	T_CTSK ctsk1 = {
-		.task = (FP)task1_main,
+		.task = task1_main,
 		.itskpri = 10,
-		.stksz = TASK_STACK_SIZE,
+		.stksz = 1024,
 	};
-	ID task1_id = tk_cre_tsk(&ctsk1);
-	tk_sta_tsk(task1_id, 0);
+	ID tsk1_id = tk_cre_tsk(&ctsk1);
+	tk_sta_tsk(tsk1_id, 0);
 
 	T_CTSK ctsk2 = {
-		.task = (FP)task2_main,
+		.task = task2_main,
 		.itskpri = 10,
-		.stksz = TASK_STACK_SIZE,
+		.stksz = 1024,
 	};
-	ID task2_id = tk_cre_tsk(&ctsk2);
-	tk_sta_tsk(task2_id, 0);
+	ID tsk2_id = tk_cre_tsk(&ctsk2);
+	tk_sta_tsk(tsk2_id, 0);
 
-	T_CTSK ctsk3 = {
-		.task = (FP)task3_main,
-		.itskpri = 10,
-		.stksz = TASK_STACK_SIZE,
-	};
-	ID task3_id = tk_cre_tsk(&ctsk3);
-	tk_sta_tsk(task3_id, 0);
+	/* Wait until both tasks finish, or just wait for a fixed time */
+	tk_dly_tsk(600);
 
-	tk_slp_tsk(TMO_FEVR);
+	tm_printf((UB*)"[usermain] Both tasks should be finished by now. Exiting...\n");
 	return 0;
 }

@@ -41,7 +41,7 @@ LOCAL void task1_main(INT stacd, void *exinf)
 
     while (1) {
         tm_putstring((const UB *)"task1\n"); // Console output
-        (void)tk_dly_tsk(1000U);              // 1 s delay
+        (void)tk_dly_tsk(990U);              // 1 s delay
     }
 
     tk_ext_tsk(); // Unreachable
@@ -55,7 +55,7 @@ LOCAL void task2_main(INT stacd, void *exinf)
 
     while (1) {
         tm_putstring((const UB *)"task2\n"); // Console output
-        (void)tk_dly_tsk(2000U);              // 2 s delay
+        (void)tk_dly_tsk(1990U);              // 2 s delay
     }
 
     tk_ext_tsk(); // Unreachable
@@ -69,7 +69,7 @@ LOCAL void task3_main(INT stacd, void *exinf)
 
     while (1) {
         tm_putstring((const UB *)"task3\n"); // Console output
-        (void)tk_dly_tsk(3000U);              // 3 s delay
+        (void)tk_dly_tsk(2990U);              // 3 s delay
     }
 
     tk_ext_tsk(); // Unreachable

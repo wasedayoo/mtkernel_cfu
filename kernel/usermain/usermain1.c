@@ -25,6 +25,8 @@ LOCAL T_CTSK ctsk_wakeup = {
     .tskatr  = TA_HLNG | TA_RNG3,     // Task attributes
 };
 
+LOCAL UINT sleep_ok_count;                     // Completed wakeup count
+
 // Sleeping task
 LOCAL void task_sleep(INT stacd, void *exinf)
 {
@@ -35,7 +37,9 @@ LOCAL void task_sleep(INT stacd, void *exinf)
 
     for (wake_count = 0U; wake_count < WAKEUP_COUNT; ++wake_count) {
         tm_putstring((const UB *)"task_sleep: sleep\n");
-        (void)tk_slp_tsk(TMO_FEVR);     // Wait for wakeup
+        if (tk_slp_tsk(TMO_FEVR) == E_OK) { // Wait for wakeup
+            ++sleep_ok_count;
+        }
         tm_putstring((const UB *)"task_sleep: wake\n");
     }
 
@@ -94,5 +98,10 @@ WEAK_FUNC EXPORT INT usermain(void)
                   tskid_wakeup, ercd);
         return ercd;
     }
+    if (sleep_ok_count != WAKEUP_COUNT) {
+        tm_printf((const UB *)"FAIL: wakeup count = %u\n", sleep_ok_count);
+        return E_SYS;
+    }
+    tm_putstring((const UB *)"PASS: task sleep/wakeup\n");
     return 0;
 }

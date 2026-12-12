@@ -15,8 +15,7 @@ EXPORT void knl_startup_hw(void)
 #if USE_SHUTDOWN
 EXPORT void knl_shutdown_hw( void )
 {
-#ifdef CFU_CONSOLE_SIM
-	/* Signal a successful application exit to the CFU-PG testbench. */
+#if defined(CFU_CONSOLE_TOHOST)
 	*(volatile UW *)0x80000000U = 0x00020000U;
 #endif
 	disint();

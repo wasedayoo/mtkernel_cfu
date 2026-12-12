@@ -31,13 +31,18 @@ LOCAL void cyclic_handler(void *exinf)
     ++(*count);                                // Keep interrupt-side work short
 }
 
+LOCAL UINT cyclic_ok;                         // Cyclic verification result
+
 // Start the cyclic handler, observe repeated calls, and stop it
 LOCAL void task_cyclic(INT stacd, void *exinf)
 {
+    UINT count_before;
+
     (void)stacd;
     (void)exinf;
 
-    tm_printf((const UB *)"cyclic count before start = %u\n", cyclic_count);
+    count_before = cyclic_count;
+    tm_printf((const UB *)"cyclic count before start = %u\n", count_before);
     (void)tk_sta_cyc(cycid_test);              // Start cyclic handler
     tm_putstring((const UB *)"cyclic task: handler started\n");
 
@@ -45,6 +50,9 @@ LOCAL void task_cyclic(INT stacd, void *exinf)
     (void)tk_stp_cyc(cycid_test);              // Stop periodic execution
     tm_printf((const UB *)"cyclic count after stop = %u\n", cyclic_count);
 
+    if (count_before == 0U && cyclic_count > 0U) {
+        cyclic_ok = 1U;
+    }
     (void)tk_del_cyc(cycid_test);              // Delete cyclic handler
     tk_ext_tsk();                              // Exit cyclic test task
 }
@@ -72,5 +80,10 @@ WEAK_FUNC EXPORT INT usermain(void)
                   tskid_cyclic, ercd);
         return ercd;
     }
+    if (cyclic_ok == 0U) {
+        tm_printf((const UB *)"FAIL: cyclic count = %u\n", cyclic_count);
+        return E_SYS;
+    }
+    tm_putstring((const UB *)"PASS: cyclic handler ran\n");
     return 0;
 }
