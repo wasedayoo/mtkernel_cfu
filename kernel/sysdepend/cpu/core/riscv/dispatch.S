@@ -11,7 +11,6 @@
 
 #include "offset.h"
 
-	.extern Csym(knl_tmp_stack)
 	.extern Csym(knl_dispatch_disabled)
 	.extern Csym(knl_ctxtsk)
 	.extern Csym(knl_schedtsk)
@@ -23,95 +22,216 @@
 	.extern Csym(knl_interrupt_handler)
 	.extern Csym(knl_exception_handler)
 
+	.section .bss
+	.align 3
+/*
+ * Cross-set register access request block (used under IRQ-disabled section):
+ *   +0  : target_set (4B)
+ *   +4  : op         (4B: 0 = GET, 1 = SET)
+ *   +8  : caller_set (4B)
+ *   +16 : buf        (REG_BYTES)
+ *   +24 : mstatus    (REG_BYTES)
+ */
+knl_regop_req:
+	.space 32
+
 	.text
 	.align 2
 	.globl Csym(knl_dispatch_to_schedtsk)
 	.globl Csym(knl_dispatch_entry)
+	.globl Csym(knl_task_start)
+	.globl Csym(knl_regset_get)
+	.globl Csym(knl_regset_set)
 	.globl Csym(knl_trap_handler)
 
+/*
+ * Force dispatch (from kernel startup in set 0, or task exit in task set).
+ * Traps into set 0 via ecall.
+ */
 Csym(knl_dispatch_to_schedtsk):
-	/* Set temporal stack */
-	la	sp, Csym(knl_tmp_stack)
-	li	t0, TMP_STACK_SIZE
-	add	sp, sp, t0
+l_force_dispatch_ecall:
+	ecall
+	j	l_force_dispatch_ecall
 
-	/* knl_dispatch_disabled = DDS_DISABLE_IMPLICIT */
-	la	t0, Csym(knl_dispatch_disabled)
-	li	t1, 1
-	sw	t1, 0(t0)
-
-	/* ctxtsk = NULL */
-	la	t0, Csym(knl_ctxtsk)
-	REG_S	zero, 0(t0)
-
-	j	l_dispatch_loop
-
+/*
+ * Voluntary dispatch (called from a task via tail call from knl_dispatch()).
+ * Traps into set 0 without clobbering any register in the task's set.
+ * When resumed via mret, executes 'ret' back to knl_dispatch()'s caller.
+ */
 Csym(knl_dispatch_entry):
-	/* Disable interrupts and get old mstatus in a0 */
-	li	t0, 8			/* MIE bit is 8 */
-	csrrc	a0, mstatus, t0
+l_dispatch_ecall:
+	ecall
+	ret
 
-	/* Allocate the task register frame */
-	addi	sp, sp, -FRAME_SIZE
+/*
+ * Task startup stub (runs once on the task's own hardware set at first dispatch).
+ * Entered with IRQ disabled (l_dispatch_switch clears MPIE when mepc == knl_task_start),
+ * initializes all GPRs in this set, re-enables interrupts, and jumps to tcb->task.
+ */
+Csym(knl_task_start):
+	.option push
+	.option norelax
+	la	gp, __global_pointer$
+	.option pop
 
-	/* Save general registers x1 (ra), x3 - x31 */
-	REG_S	x1, FRAME_REG(1)(sp)		/* r[0] */
-	addi	a1, sp, FRAME_SIZE
-	REG_S	a1, FRAME_REG(2)(sp)		/* r[1] (saved sp value) */
-	REG_S	x3, FRAME_REG(3)(sp)		/* r[2] */
-	REG_S	x4, FRAME_REG(4)(sp)		/* r[3] */
-	REG_S	x5, FRAME_REG(5)(sp)		/* r[4] */
-	REG_S	x6, FRAME_REG(6)(sp)		/* r[5] */
-	REG_S	x7, FRAME_REG(7)(sp)		/* r[6] */
-	REG_S	x8, FRAME_REG(8)(sp)		/* r[7] */
-	REG_S	x9, FRAME_REG(9)(sp)		/* r[8] */
-	REG_S	x10, FRAME_REG(10)(sp)		/* r[9] */
-	REG_S	x11, FRAME_REG(11)(sp)		/* r[10] */
-	REG_S	x12, FRAME_REG(12)(sp)		/* r[11] */
-	REG_S	x13, FRAME_REG(13)(sp)		/* r[12] */
-	REG_S	x14, FRAME_REG(14)(sp)		/* r[13] */
-	REG_S	x15, FRAME_REG(15)(sp)		/* r[14] */
-	REG_S	x16, FRAME_REG(16)(sp)		/* r[15] */
-	REG_S	x17, FRAME_REG(17)(sp)		/* r[16] */
-	REG_S	x18, FRAME_REG(18)(sp)		/* r[17] */
-	REG_S	x19, FRAME_REG(19)(sp)		/* r[18] */
-	REG_S	x20, FRAME_REG(20)(sp)		/* r[19] */
-	REG_S	x21, FRAME_REG(21)(sp)		/* r[20] */
-	REG_S	x22, FRAME_REG(22)(sp)		/* r[21] */
-	REG_S	x23, FRAME_REG(23)(sp)		/* r[22] */
-	REG_S	x24, FRAME_REG(24)(sp)		/* r[23] */
-	REG_S	x25, FRAME_REG(25)(sp)		/* r[24] */
-	REG_S	x26, FRAME_REG(26)(sp)		/* r[25] */
-	REG_S	x27, FRAME_REG(27)(sp)		/* r[26] */
-	REG_S	x28, FRAME_REG(28)(sp)		/* r[27] */
-	REG_S	x29, FRAME_REG(29)(sp)		/* r[28] */
-	REG_S	x30, FRAME_REG(30)(sp)		/* r[29] */
-	REG_S	x31, FRAME_REG(31)(sp)		/* r[30] */
+	li	x1, 0
+	li	x4, 0
+	li	x6, 0
+	li	x7, 0
+	li	x8, 0
+	li	x9, 0
+	li	x12, 0
+	li	x13, 0
+	li	x14, 0
+	li	x15, 0
+	li	x16, 0
+	li	x17, 0
+	li	x18, 0
+	li	x19, 0
+	li	x20, 0
+	li	x21, 0
+	li	x22, 0
+	li	x23, 0
+	li	x24, 0
+	li	x25, 0
+	li	x26, 0
+	li	x27, 0
+	li	x28, 0
+	li	x29, 0
+	li	x30, 0
+	li	x31, 0
 
-	/* Save PC (ra is the return address from this call) and mstatus */
-	REG_S	x1, 0(sp)		/* pc */
-	REG_S	a0, REG_BYTES(sp)		/* mstatus */
-
-	/* Save SSP to ctxtsk TCB */
 	la	t0, Csym(knl_ctxtsk)
-	REG_L	t1, 0(t0)		/* t1 = ctxtsk */
-	REG_S	sp, TCB_tskctxb(t1)		/* ctxtsk->tskctxb.ssp = sp */
+	REG_L	t0, 0(t0)
+	REG_L	sp, (TCB_tskctxb + CTXB_sp)(t0)
+	REG_L	a0, (TCB_tskctxb + CTXB_stacd)(t0)
+	REG_L	a1, TCB_exinf(t0)
+	REG_L	t1, TCB_task(t0)
+	li	t0, 0
 
-	/* ctxtsk = NULL */
-	REG_S	zero, 0(t0)
+	/* Enable interrupts (MIE = 1) and enter task function atomically */
+	csrsi	mstatus, 8
+	jr	t1
+
+/*
+ * Cross-set register read/write via ecall/mret stubs + mscratch CSR.
+ *   void knl_regset_get(ID tskid [a0], uintptr_t *buf [a1])
+ *   void knl_regset_set(ID tskid [a0], const uintptr_t *buf [a1])
+ */
+Csym(knl_regset_get):
+	li	a2, 0
+	j	l_regset_common
+
+Csym(knl_regset_set):
+	li	a2, 1
+
+l_regset_common:
+	csrrci	t0, mstatus, 8		/* Disable IRQ and save old mstatus */
+	csrr	t2, CSR_MSET_NUM
+	srli	t2, t2, 4		/* caller_set = mset[7:4] */
+
+	la	t1, knl_regop_req
+	sw	a0, 0(t1)		/* target_set */
+	sw	a2, 4(t1)		/* op (0=GET, 1=SET) */
+	sw	t2, 8(t1)		/* caller_set */
+	REG_S	a1, 16(t1)		/* buf */
+	REG_S	t0, 24(t1)		/* caller mstatus */
+
+l_regop_ecall:
+	ecall
+
+	la	t1, knl_regop_req
+	REG_L	t0, 24(t1)
+	andi	t0, t0, 8
+	csrrs	zero, mstatus, t0	/* Restore caller's MIE */
+	ret
+
+/* Target-set stub: save x1..x31 to buf without modifying any register in target set */
+l_stub_get_reg:
+	csrrw	t0, mscratch, t0	/* t0 = &buf, mscratch = target's original t0 (x5) */
+	REG_S	x1,  ( 0 * REG_BYTES)(t0)
+	REG_S	x2,  ( 1 * REG_BYTES)(t0)
+	REG_S	x3,  ( 2 * REG_BYTES)(t0)
+	REG_S	x4,  ( 3 * REG_BYTES)(t0)
+	REG_S	x6,  ( 5 * REG_BYTES)(t0)
+	REG_S	x7,  ( 6 * REG_BYTES)(t0)
+	REG_S	x8,  ( 7 * REG_BYTES)(t0)
+	REG_S	x9,  ( 8 * REG_BYTES)(t0)
+	REG_S	x10, ( 9 * REG_BYTES)(t0)
+	REG_S	x11, (10 * REG_BYTES)(t0)
+	REG_S	x12, (11 * REG_BYTES)(t0)
+	REG_S	x13, (12 * REG_BYTES)(t0)
+	REG_S	x14, (13 * REG_BYTES)(t0)
+	REG_S	x15, (14 * REG_BYTES)(t0)
+	REG_S	x16, (15 * REG_BYTES)(t0)
+	REG_S	x17, (16 * REG_BYTES)(t0)
+	REG_S	x18, (17 * REG_BYTES)(t0)
+	REG_S	x19, (18 * REG_BYTES)(t0)
+	REG_S	x20, (19 * REG_BYTES)(t0)
+	REG_S	x21, (20 * REG_BYTES)(t0)
+	REG_S	x22, (21 * REG_BYTES)(t0)
+	REG_S	x23, (22 * REG_BYTES)(t0)
+	REG_S	x24, (23 * REG_BYTES)(t0)
+	REG_S	x25, (24 * REG_BYTES)(t0)
+	REG_S	x26, (25 * REG_BYTES)(t0)
+	REG_S	x27, (26 * REG_BYTES)(t0)
+	REG_S	x28, (27 * REG_BYTES)(t0)
+	REG_S	x29, (28 * REG_BYTES)(t0)
+	REG_S	x30, (29 * REG_BYTES)(t0)
+	REG_S	x31, (30 * REG_BYTES)(t0)
+	csrr	t1, mscratch		/* t1 = target's original t0 (x5) */
+	REG_S	t1,  ( 4 * REG_BYTES)(t0)
+	REG_L	t1,  ( 5 * REG_BYTES)(t0)
+	csrr	t0, mscratch		/* restore target's original t0 (x5) */
+	j	l_regop_done_ecall
+
+/* Target-set stub: load x1..x31 from buf */
+l_stub_set_reg:
+	csrr	t0, mscratch		/* t0 = &buf */
+	REG_L	x1,  ( 0 * REG_BYTES)(t0)
+	REG_L	x2,  ( 1 * REG_BYTES)(t0)
+	REG_L	x3,  ( 2 * REG_BYTES)(t0)
+	REG_L	x4,  ( 3 * REG_BYTES)(t0)
+	REG_L	x6,  ( 5 * REG_BYTES)(t0)
+	REG_L	x7,  ( 6 * REG_BYTES)(t0)
+	REG_L	x8,  ( 7 * REG_BYTES)(t0)
+	REG_L	x9,  ( 8 * REG_BYTES)(t0)
+	REG_L	x10, ( 9 * REG_BYTES)(t0)
+	REG_L	x11, (10 * REG_BYTES)(t0)
+	REG_L	x12, (11 * REG_BYTES)(t0)
+	REG_L	x13, (12 * REG_BYTES)(t0)
+	REG_L	x14, (13 * REG_BYTES)(t0)
+	REG_L	x15, (14 * REG_BYTES)(t0)
+	REG_L	x16, (15 * REG_BYTES)(t0)
+	REG_L	x17, (16 * REG_BYTES)(t0)
+	REG_L	x18, (17 * REG_BYTES)(t0)
+	REG_L	x19, (18 * REG_BYTES)(t0)
+	REG_L	x20, (19 * REG_BYTES)(t0)
+	REG_L	x21, (20 * REG_BYTES)(t0)
+	REG_L	x22, (21 * REG_BYTES)(t0)
+	REG_L	x23, (22 * REG_BYTES)(t0)
+	REG_L	x24, (23 * REG_BYTES)(t0)
+	REG_L	x25, (24 * REG_BYTES)(t0)
+	REG_L	x26, (25 * REG_BYTES)(t0)
+	REG_L	x27, (26 * REG_BYTES)(t0)
+	REG_L	x28, (27 * REG_BYTES)(t0)
+	REG_L	x29, (28 * REG_BYTES)(t0)
+	REG_L	x30, (29 * REG_BYTES)(t0)
+	REG_L	x31, (30 * REG_BYTES)(t0)
+	REG_L	t0,  ( 4 * REG_BYTES)(t0)
+l_regop_done_ecall:
+	ecall
 
 l_dispatch_loop:
 	/* Disable interrupts */
 	li	t0, 8
-	csrrc	a0, mstatus, t0
+	csrrc	zero, mstatus, t0
 
 	la	t0, Csym(knl_schedtsk)
 	REG_L	t2, 0(t0)		/* t2 = schedtsk */
 	bne	t2, zero, l_dispatch_switch
 
-	/* Idle interrupts use the temporary stack outside the suspended frame. */
-	la	sp, Csym(knl_tmp_stack) + TMP_STACK_SIZE
-	/* No task to run, go to low power mode */
+	/* No runnable task: idle on set 0 using kernel stack */
 	la	t3, Csym(knl_lowpow_discnt)
 	lw	t3, 0(t3)
 	bne	t3, zero, l_no_lowpow
@@ -129,123 +249,134 @@ l_no_lowpow:
 	j	l_dispatch_loop
 
 l_dispatch_switch:
-	/* Switch to schedtsk */
+	/* Switch to schedtsk (t2) */
 	la	t0, Csym(knl_ctxtsk)
 	REG_S	t2, 0(t0)		/* ctxtsk = schedtsk */
 
-	/* Restore stack pointer */
-	REG_L	sp, TCB_tskctxb(t2)		/* sp = schedtsk->tskctxb.ssp */
-
-	/* Restore mepc and mstatus */
-	REG_L	t0, 0(sp)		/* pc */
+	/* Restore mepc and mstatus from schedtsk->tskctxb */
+	REG_L	t0, (TCB_tskctxb + CTXB_pc)(t2)
 	csrw	mepc, t0
-	REG_L	t0, REG_BYTES(sp)		/* mstatus */
-	li	t1, 0x1800		/* Force MPP = 3 (Machine Mode) */
-	or	t0, t0, t1
-	csrw	mstatus, t0
+	REG_L	t1, (TCB_tskctxb + CTXB_mstatus)(t2)
+	li	t3, 0x1800		/* Force MPP = 3 (Machine Mode) */
+	or	t1, t1, t3
+	/* Run knl_task_start atomically with IRQ disabled (MPIE = 0) */
+	la	t3, Csym(knl_task_start)
+	bne	t0, t3, 1f
+	li	t3, ~0x80
+	and	t1, t1, t3
+1:
+	csrw	mstatus, t1
 
 	/* Enable dispatch */
 	la	t0, Csym(knl_dispatch_disabled)
 	sw	zero, 0(t0)
 
-	/* Restore registers */
-	REG_L	x1, FRAME_REG(1)(sp)
-	REG_L	x3, FRAME_REG(3)(sp)
-	REG_L	x4, FRAME_REG(4)(sp)
-	REG_L	x5, FRAME_REG(5)(sp)
-	REG_L	x6, FRAME_REG(6)(sp)
-	REG_L	x7, FRAME_REG(7)(sp)
-	REG_L	x8, FRAME_REG(8)(sp)
-	REG_L	x9, FRAME_REG(9)(sp)
-	REG_L	x10, FRAME_REG(10)(sp)
-	REG_L	x11, FRAME_REG(11)(sp)
-	REG_L	x12, FRAME_REG(12)(sp)
-	REG_L	x13, FRAME_REG(13)(sp)
-	REG_L	x14, FRAME_REG(14)(sp)
-	REG_L	x15, FRAME_REG(15)(sp)
-	REG_L	x16, FRAME_REG(16)(sp)
-	REG_L	x17, FRAME_REG(17)(sp)
-	REG_L	x18, FRAME_REG(18)(sp)
-	REG_L	x19, FRAME_REG(19)(sp)
-	REG_L	x20, FRAME_REG(20)(sp)
-	REG_L	x21, FRAME_REG(21)(sp)
-	REG_L	x22, FRAME_REG(22)(sp)
-	REG_L	x23, FRAME_REG(23)(sp)
-	REG_L	x24, FRAME_REG(24)(sp)
-	REG_L	x25, FRAME_REG(25)(sp)
-	REG_L	x26, FRAME_REG(26)(sp)
-	REG_L	x27, FRAME_REG(27)(sp)
-	REG_L	x28, FRAME_REG(28)(sp)
-	REG_L	x29, FRAME_REG(29)(sp)
-	REG_L	x30, FRAME_REG(30)(sp)
-	REG_L	x31, FRAME_REG(31)(sp)
-
-	/* Deallocate stack frame */
-	REG_L	sp, FRAME_REG(2)(sp)
+	/* Reserve next_set = schedtsk->tskid and switch on mret */
+	lw	t0, TCB_tskid(t2)
+	csrw	CSR_MSET_NUM, t0
 	mret
 
 	.p2align 2
 Csym(knl_trap_handler):
-	/* Save context to task stack */
-	/* Allocate stack frame */
-	addi	sp, sp, -FRAME_SIZE
-
 	/*
-	 * Save a0 before using it to calculate the interrupted value of sp.
-	 * Otherwise every interrupt returns with a0 replaced by the old sp.
+	 * Fast path for cross-set register access stubs.
+	 * Uses only t0-t2 (never touches sp or s0-s11), so callers on set 0 also work.
 	 */
-	REG_S	x10, FRAME_REG(10)(sp)		/* r[9] */
+	csrr	t2, mcause
+	li	t0, 11
+	bne	t2, t0, l_trap_normal
 
-	/* Save general registers x1 (ra), x3 - x31 */
-	REG_S	x1, FRAME_REG(1)(sp)		/* r[0] */
-	addi	a0, sp, FRAME_SIZE
-	REG_S	a0, FRAME_REG(2)(sp)		/* r[1] */
-	REG_S	x3, FRAME_REG(3)(sp)		/* r[2] */
-	REG_S	x4, FRAME_REG(4)(sp)		/* r[3] */
-	REG_S	x5, FRAME_REG(5)(sp)		/* r[4] */
-	REG_S	x6, FRAME_REG(6)(sp)		/* r[5] */
-	REG_S	x7, FRAME_REG(7)(sp)		/* r[6] */
-	REG_S	x8, FRAME_REG(8)(sp)		/* r[7] */
-	REG_S	x9, FRAME_REG(9)(sp)		/* r[8] */
-	REG_S	x11, FRAME_REG(11)(sp)		/* r[10] */
-	REG_S	x12, FRAME_REG(12)(sp)		/* r[11] */
-	REG_S	x13, FRAME_REG(13)(sp)		/* r[12] */
-	REG_S	x14, FRAME_REG(14)(sp)		/* r[13] */
-	REG_S	x15, FRAME_REG(15)(sp)		/* r[14] */
-	REG_S	x16, FRAME_REG(16)(sp)		/* r[15] */
-	REG_S	x17, FRAME_REG(17)(sp)		/* r[16] */
-	REG_S	x18, FRAME_REG(18)(sp)		/* r[17] */
-	REG_S	x19, FRAME_REG(19)(sp)		/* r[18] */
-	REG_S	x20, FRAME_REG(20)(sp)		/* r[19] */
-	REG_S	x21, FRAME_REG(21)(sp)		/* r[20] */
-	REG_S	x22, FRAME_REG(22)(sp)		/* r[21] */
-	REG_S	x23, FRAME_REG(23)(sp)		/* r[22] */
-	REG_S	x24, FRAME_REG(24)(sp)		/* r[23] */
-	REG_S	x25, FRAME_REG(25)(sp)		/* r[24] */
-	REG_S	x26, FRAME_REG(26)(sp)		/* r[25] */
-	REG_S	x27, FRAME_REG(27)(sp)		/* r[26] */
-	REG_S	x28, FRAME_REG(28)(sp)		/* r[27] */
-	REG_S	x29, FRAME_REG(29)(sp)		/* r[28] */
-	REG_S	x30, FRAME_REG(30)(sp)		/* r[29] */
-	REG_S	x31, FRAME_REG(31)(sp)		/* r[30] */
-
-	/* Save mepc and mstatus */
 	csrr	t0, mepc
-	REG_S	t0, 0(sp)		/* pc */
-	csrr	t1, mstatus
-	REG_S	t1, REG_BYTES(sp)		/* mstatus */
+	la	t1, l_regop_ecall
+	beq	t0, t1, l_ecall_regop
+
+	la	t1, l_regop_done_ecall
+	beq	t0, t1, l_ecall_regop_done
+
+l_trap_normal:
+	/*
+	 * Hardware has switched to set 0 (nested interrupts are disabled).
+	 * Reset kernel sp to top of knl_exc_stack; gp stays resident in set 0.
+	 */
+	la	sp, Csym(knl_exc_stack)
+	li	t0, EXC_STACK_SIZE
+	add	sp, sp, t0
 
 	/* Check trap cause */
-	csrr	t2, mcause
 	blt	t2, zero, l_trap_interrupt
 
-	/* Exception Handling (e.g. faults) */
-	mv	a0, sp			/* sp points to SStackFrame */
-	mv	a1, t2			/* mcause */
+	/* Check for M-mode ECALL (mcause == 11) */
+	li	t0, 11
+	bne	t2, t0, l_trap_exception
+
+	csrr	t0, mepc
+	la	t1, l_dispatch_ecall
+	beq	t0, t1, l_ecall_dispatch
+
+	la	t1, l_force_dispatch_ecall
+	beq	t0, t1, l_ecall_force_dispatch
+
+l_trap_exception:
+	/* Unexpected synchronous exception */
+	mv	a0, sp
+	mv	a1, t2
 	call	Csym(knl_exception_handler)
-	j	l_trap_return
+	j	l_trap_exception
+
+l_ecall_regop:
+	la	t1, knl_regop_req
+	REG_L	t0, 16(t1)		/* buf */
+	csrw	mscratch, t0
+	lw	t0, 4(t1)		/* op: 0=GET, 1=SET */
+	la	t2, l_stub_get_reg
+	beq	t0, zero, 1f
+	la	t2, l_stub_set_reg
+1:
+	csrw	mepc, t2
+	li	t0, 0x1800		/* MPP = 3, MPIE = 0 */
+	csrw	mstatus, t0
+	lw	t0, 0(t1)		/* target_set */
+	csrw	CSR_MSET_NUM, t0
+	mret
+
+l_ecall_regop_done:
+	la	t1, knl_regop_req
+	la	t0, l_regop_ecall
+	addi	t0, t0, 4
+	csrw	mepc, t0
+	li	t0, 0x1800		/* MPP = 3, MPIE = 0 (caller restores MIE) */
+	csrw	mstatus, t0
+	lw	t0, 8(t1)		/* caller_set */
+	csrw	CSR_MSET_NUM, t0
+	mret
+
+l_ecall_dispatch:
+	/* Save resume PC (mepc + 4 -> ret) and mstatus to ctxtsk->tskctxb */
+	addi	t0, t0, 4
+	csrr	t1, mstatus
+	la	t2, Csym(knl_ctxtsk)
+	REG_L	t3, 0(t2)		/* t3 = knl_ctxtsk */
+	beq	t3, zero, l_dispatch_loop
+	REG_S	t0, (TCB_tskctxb + CTXB_pc)(t3)
+	REG_S	t1, (TCB_tskctxb + CTXB_mstatus)(t3)
+	REG_S	zero, 0(t2)		/* knl_ctxtsk = NULL */
+	j	l_dispatch_loop
+
+l_ecall_force_dispatch:
+	/* knl_dispatch_disabled = DDS_DISABLE_IMPLICIT */
+	la	t0, Csym(knl_dispatch_disabled)
+	li	t1, 1
+	sw	t1, 0(t0)
+
+	la	t2, Csym(knl_ctxtsk)
+	REG_S	zero, 0(t2)
+	j	l_dispatch_loop
 
 l_trap_interrupt:
+	/* Keep interrupted mepc and mstatus in set-0 callee-saved registers */
+	csrr	s0, mepc
+	csrr	s1, mstatus
+
 	/* Enter task independent mode */
 	la	t0, Csym(knl_taskindp)
 	lw	t1, 0(t0)
@@ -255,30 +386,14 @@ l_trap_interrupt:
 	/* Increment nested count */
 	la	t3, Csym(knl_int_nest)
 	lw	t4, 0(t3)
-	mv	s1, t4			/* Save old nest count in s1 */
 	addi	t5, t4, 1
 	sw	t5, 0(t3)
 
-	/* Check if we should switch stack pointer to interrupt stack */
-	bne	s1, zero, l_skip_sp_switch
-
-	/* Switch to interrupt stack (knl_exc_stack) */
-	mv	s2, sp			/* Save task SP in s2 */
-	la	sp, Csym(knl_exc_stack)
-	li	t0, EXC_STACK_SIZE
-	add	sp, sp, t0
-
-l_skip_sp_switch:
 	/* Call interrupt handler passing the interrupt number */
 	csrr	a0, mcause
-	andi	a0, a0, 0x3ff		/* Extract interrupt number */
+	andi	a0, a0, 0x3ff
 	call	Csym(knl_interrupt_handler)
 
-	/* Restore stack if we switched */
-	bne	s1, zero, l_skip_sp_restore
-	mv	sp, s2
-
-l_skip_sp_restore:
 	/* Decrement nest count */
 	la	t3, Csym(knl_int_nest)
 	lw	t4, 0(t3)
@@ -291,71 +406,36 @@ l_skip_sp_restore:
 	addi	t1, t1, -1
 	sw	t1, 0(t0)
 
+	/* If interrupted while idle (ctxtsk == NULL), return to dispatch loop */
+	la	t0, Csym(knl_ctxtsk)
+	REG_L	t1, 0(t0)
+	beq	t1, zero, l_dispatch_loop
+
 	/* Check if dispatch is required */
 	bne	t4, zero, l_trap_return
 
-	la	t0, Csym(knl_dispatch_disabled)
-	lw	t1, 0(t0)
-	bne	t1, zero, l_trap_return
+	la	t2, Csym(knl_dispatch_disabled)
+	lw	t2, 0(t2)
+	bne	t2, zero, l_trap_return
 
-	la	t0, Csym(knl_ctxtsk)
-	REG_L	t1, 0(t0)
 	la	t2, Csym(knl_schedtsk)
 	REG_L	t2, 0(t2)
 	beq	t1, t2, l_trap_return
 
-	/* Yes, we need to dispatch */
-	/* If ctxtsk (t1) is NULL, we don't need to save task context, just dispatch */
-	beq	t1, zero, l_dispatch_loop
-
-	/* Save the task sp to ctxtsk->tskctxb.ssp, clear ctxtsk, and jump to l_dispatch_loop */
-	REG_S	sp, TCB_tskctxb(t1)		/* ctxtsk->tskctxb.ssp = sp */
-	la	t0, Csym(knl_ctxtsk)
-	REG_S	zero, 0(t0)
+	/* Dispatch required: save mepc and mstatus to ctxtsk->tskctxb */
+	REG_S	s0, (TCB_tskctxb + CTXB_pc)(t1)
+	REG_S	s1, (TCB_tskctxb + CTXB_mstatus)(t1)
+	REG_S	zero, 0(t0)		/* knl_ctxtsk = NULL */
 	j	l_dispatch_loop
 
 l_trap_return:
-	/* Restore PC and mstatus */
-	REG_L	t0, 0(sp)		/* pc */
-	csrw	mepc, t0
-	REG_L	t1, REG_BYTES(sp)		/* mstatus */
+	/* Return directly to the interrupted task (t1 = knl_ctxtsk) */
+	csrw	mepc, s0
 	li	t0, 0x1800		/* Force MPP = 3 (Machine Mode) */
-	or	t1, t1, t0
-	csrw	mstatus, t1
-
-	/* Restore registers */
-	REG_L	x1, FRAME_REG(1)(sp)
-	REG_L	x3, FRAME_REG(3)(sp)
-	REG_L	x4, FRAME_REG(4)(sp)
-	REG_L	x5, FRAME_REG(5)(sp)
-	REG_L	x6, FRAME_REG(6)(sp)
-	REG_L	x7, FRAME_REG(7)(sp)
-	REG_L	x8, FRAME_REG(8)(sp)
-	REG_L	x9, FRAME_REG(9)(sp)
-	REG_L	x10, FRAME_REG(10)(sp)
-	REG_L	x11, FRAME_REG(11)(sp)
-	REG_L	x12, FRAME_REG(12)(sp)
-	REG_L	x13, FRAME_REG(13)(sp)
-	REG_L	x14, FRAME_REG(14)(sp)
-	REG_L	x15, FRAME_REG(15)(sp)
-	REG_L	x16, FRAME_REG(16)(sp)
-	REG_L	x17, FRAME_REG(17)(sp)
-	REG_L	x18, FRAME_REG(18)(sp)
-	REG_L	x19, FRAME_REG(19)(sp)
-	REG_L	x20, FRAME_REG(20)(sp)
-	REG_L	x21, FRAME_REG(21)(sp)
-	REG_L	x22, FRAME_REG(22)(sp)
-	REG_L	x23, FRAME_REG(23)(sp)
-	REG_L	x24, FRAME_REG(24)(sp)
-	REG_L	x25, FRAME_REG(25)(sp)
-	REG_L	x26, FRAME_REG(26)(sp)
-	REG_L	x27, FRAME_REG(27)(sp)
-	REG_L	x28, FRAME_REG(28)(sp)
-	REG_L	x29, FRAME_REG(29)(sp)
-	REG_L	x30, FRAME_REG(30)(sp)
-	REG_L	x31, FRAME_REG(31)(sp)
-
-	REG_L	sp, FRAME_REG(2)(sp)
+	or	t2, s1, t0
+	csrw	mstatus, t2
+	lw	t0, TCB_tskid(t1)
+	csrw	CSR_MSET_NUM, t0
 	mret
 
 #endif /* CPU_CORE_RISCV */
