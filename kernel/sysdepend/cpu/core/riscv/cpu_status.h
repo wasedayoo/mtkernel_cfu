@@ -31,9 +31,9 @@
 #define DISABLE_INTERRUPT	{ disint(); }
 
 /*
- * Enable interrupt nesting
+ * Cyclic and alarm handlers share one interrupt set. Keep MIE clear.
  */
-#define ENABLE_INTERRUPT_UPTO(level)	{ ENABLE_INTERRUPT; }
+#define ENABLE_INTERRUPT_UPTO(level)	DISABLE_INTERRUPT
 
 /*
  *  Task-independent control

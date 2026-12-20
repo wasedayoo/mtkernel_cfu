@@ -72,7 +72,9 @@
 
 /* Task configuration */
 #define MIN_TSKID	(1)
-#define MAX_TSKID	(CNF_MAX_TSKID)
+/* Set CNF_MAX_TSKID is for the OS, the preceding set is for interrupts.
+ * Task ID n uses set n - 1. */
+#define MAX_TSKID	(CNF_MAX_TSKID - 1)
 #define NUM_TSKID	(MAX_TSKID)
 #define CHK_TSKID(id)	((MIN_TSKID) <= (id) && (id) <= (MAX_TSKID))
 #define INDEX_TSK(id)	((id)-(MIN_TSKID))

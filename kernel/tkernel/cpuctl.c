@@ -76,6 +76,8 @@ SYSCALL ER tk_set_reg( ID tskid,
 	BEGIN_CRITICAL_SECTION;
 	if ( tcb->state == TS_NONEXIST ) {
 		ercd = E_NOEXS;
+	} else if ( tcb->tskctxb.ssp == NULL && (pk_regs != NULL || pk_cregs != NULL) ) {
+		ercd = E_OBJ;	/* No register frame while GPRs reside in a task set */
 	} else {
 		knl_set_reg(tcb, pk_regs, pk_eit, pk_cregs);
 	}
@@ -104,6 +106,8 @@ SYSCALL ER tk_get_reg( ID tskid, T_REGS *pk_regs, T_EIT *pk_eit, T_CREGS *pk_cre
 	BEGIN_CRITICAL_SECTION;
 	if ( tcb->state == TS_NONEXIST ) {
 		ercd = E_NOEXS;
+	} else if ( tcb->tskctxb.ssp == NULL && pk_regs != NULL ) {
+		ercd = E_OBJ;	/* No register frame while GPRs reside in a task set */
 	} else {
 		knl_get_reg(tcb, pk_regs, pk_eit, pk_cregs);
 	}
@@ -208,6 +212,8 @@ SYSCALL ER td_set_reg( ID tskid, CONST T_REGS *regs, CONST T_EIT *eit, CONST T_C
 	BEGIN_DISABLE_INTERRUPT;
 	if ( tcb->state == TS_NONEXIST ) {
 		ercd = E_NOEXS;
+	} else if ( tcb->tskctxb.ssp == NULL && (regs != NULL || cregs != NULL) ) {
+		ercd = E_OBJ;	/* No register frame while GPRs reside in a task set */
 	} else {
 		knl_set_reg(tcb, regs, eit, cregs);
 	}
@@ -237,6 +243,8 @@ SYSCALL ER td_get_reg( ID tskid, T_REGS *regs, T_EIT *eit, T_CREGS *cregs )
 	BEGIN_DISABLE_INTERRUPT;
 	if ( tcb->state == TS_NONEXIST ) {
 		ercd = E_NOEXS;
+	} else if ( tcb->tskctxb.ssp == NULL && regs != NULL ) {
+		ercd = E_OBJ;	/* No register frame while GPRs reside in a task set */
 	} else {
 		knl_get_reg(tcb, regs, eit, cregs);
 	}
