@@ -32,6 +32,10 @@
 # error "The maximum task priority must be 16 or higher."
 #endif
 
+#if defined(CPU_CORE_RISCV) && (CNF_MAX_TSKID < 1 || CNF_MAX_TSKID > 14)
+# error "CNF_MAX_TSKID must be 1..14 (register sets 14 and 15 are reserved for the OS)"
+#endif
+
 #if USE_PTMR && !CPU_HAS_PTMR
 # error "USE_PTMR cannot be specified."
 #endif
@@ -72,9 +76,7 @@
 
 /* Task configuration */
 #define MIN_TSKID	(1)
-/* Set CNF_MAX_TSKID is for the OS, the preceding set is for interrupts.
- * Task ID n uses set n - 1. */
-#define MAX_TSKID	(CNF_MAX_TSKID - 1)
+#define MAX_TSKID	(CNF_MAX_TSKID)
 #define NUM_TSKID	(MAX_TSKID)
 #define CHK_TSKID(id)	((MIN_TSKID) <= (id) && (id) <= (MAX_TSKID))
 #define INDEX_TSK(id)	((id)-(MIN_TSKID))

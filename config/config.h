@@ -41,7 +41,7 @@
 #define CNF_TIMER_PERIOD	10	/* System timer period */
 
 /* Maximum number of kernel objects */
-#define CNF_MAX_TSKID		32	/* Task */
+#define CNF_MAX_TSKID		14	/* Tasks including the initial task */
 #define CNF_MAX_SEMID		16	/* Semaphore */
 #define CNF_MAX_FLGID		16	/* Event flag */
 #define CNF_MAX_MBXID		8	/* Mailbox*/

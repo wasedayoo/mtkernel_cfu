@@ -12,7 +12,7 @@
 #define TK_SUPPORT_COP3		FALSE
 
 /* low-level function */
-#define TK_SUPPORT_REGOPS	TRUE		/* Support of get/set register operation */
+#define TK_SUPPORT_REGOPS	FALSE		/* Support of get/set register operation */
 #define TK_SUPPORT_ASM		FALSE
 
 /* Interrupt */

@@ -2,6 +2,7 @@
 #ifdef CPU_CORE_RISCV
 
 #define _in_asm_source_
+#include <config.h>
 #include "regset.h"
 
 	.section .text.startup
